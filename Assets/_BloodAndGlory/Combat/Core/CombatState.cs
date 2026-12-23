@@ -41,32 +41,30 @@ namespace BloodAndGlory.Combat.Core
             return new CombatState(Health, copy);
         }
 
+        // A single contact window applies to the defender, not individual hurtbox regions.
         private readonly struct HitKey : IEquatable<HitKey>
         {
-            private HitKey(int attackerId, int defenderId, string weaponId, HurtboxRegion region)
+            private HitKey(int attackerId, int defenderId, string weaponId)
             {
                 AttackerId = attackerId;
                 DefenderId = defenderId;
                 WeaponId = weaponId;
-                Region = region;
             }
 
             private int AttackerId { get; }
             private int DefenderId { get; }
             private string WeaponId { get; }
-            private HurtboxRegion Region { get; }
 
             public static HitKey From(HitProposal hit)
             {
-                return new HitKey(hit.AttackerId, hit.DefenderId, hit.WeaponId, hit.Region);
+                return new HitKey(hit.AttackerId, hit.DefenderId, hit.WeaponId);
             }
 
             public bool Equals(HitKey other)
             {
                 return AttackerId == other.AttackerId
                     && DefenderId == other.DefenderId
-                    && WeaponId == other.WeaponId
-                    && Region == other.Region;
+                    && WeaponId == other.WeaponId;
             }
 
             public override bool Equals(object obj)
@@ -76,7 +74,7 @@ namespace BloodAndGlory.Combat.Core
 
             public override int GetHashCode()
             {
-                return HashCode.Combine(AttackerId, DefenderId, WeaponId, Region);
+                return HashCode.Combine(AttackerId, DefenderId, WeaponId);
             }
         }
     }
