@@ -111,6 +111,39 @@ namespace BloodAndGlory.Combat.Tests.EditMode
         }
 
         [Test]
+        public void ResolvePlayerHitForRuntimeTests_SuppressesDifferentRegionsWithinContactWindow()
+        {
+            var runtime = CreateRuntime(100);
+            var first = new HitProposal(1, 10, "broadsword", HurtboxRegion.Torso, 6f, 1f, false);
+            var second = new HitProposal(1, 10, "broadsword", HurtboxRegion.Head, 8f, 1.1f, false);
+
+            var firstResult = runtime.ResolvePlayerHitForRuntimeTests(first, new BlockContext(false, false));
+            var secondResult = runtime.ResolvePlayerHitForRuntimeTests(second, new BlockContext(false, false));
+
+            Assert.AreEqual(CombatEventType.Damaged, firstResult.Event.Type);
+            Assert.AreEqual(HurtboxRegion.Torso, firstResult.Event.Region);
+            Assert.AreEqual(CombatEventType.SuppressedDuplicate, secondResult.Event.Type);
+            Assert.AreEqual(0, secondResult.Event.Damage);
+            Assert.AreEqual(firstResult.Health.CurrentHitPoints, runtime.CurrentHealthForRuntimeTests.CurrentHitPoints);
+        }
+
+        [Test]
+        public void ResolvePlayerHitForRuntimeTests_AllowsDifferentRegionAfterContactWindow()
+        {
+            var runtime = CreateRuntime(100);
+            var first = new HitProposal(1, 10, "broadsword", HurtboxRegion.Torso, 6f, 1f, false);
+            var second = new HitProposal(1, 10, "broadsword", HurtboxRegion.Head, 8f,
+                1f + WeaponProfileData.BroadswordDefaults.DuplicateHitWindowSeconds + 0.01f, false);
+
+            var firstResult = runtime.ResolvePlayerHitForRuntimeTests(first, new BlockContext(false, false));
+            var secondResult = runtime.ResolvePlayerHitForRuntimeTests(second, new BlockContext(false, false));
+
+            Assert.AreEqual(CombatEventType.Damaged, secondResult.Event.Type);
+            Assert.AreEqual(HurtboxRegion.Head, secondResult.Event.Region);
+            Assert.Less(runtime.CurrentHealthForRuntimeTests.CurrentHitPoints, firstResult.Health.CurrentHitPoints);
+        }
+
+        [Test]
         public void ResolvePlayerHitForRuntimeTests_ZeroDamageResultDoesNotPolluteDuplicateState()
         {
             var runtime = CreateRuntime(100);

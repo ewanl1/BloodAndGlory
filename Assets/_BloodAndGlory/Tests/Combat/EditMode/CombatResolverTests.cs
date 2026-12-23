@@ -68,6 +68,20 @@ namespace BloodAndGlory.Combat.Tests.EditMode
             Assert.AreEqual(firstResult.Health.CurrentHitPoints, duplicateResult.Health.CurrentHitPoints);
         }
 
+        [TestCase(3, 2, "broadsword")]
+        [TestCase(1, 3, "broadsword")]
+        [TestCase(1, 2, "other-weapon")]
+        public void CombatState_DuplicateWindowIsScopedToAttackerDefenderAndWeapon(
+            int attackerId, int defenderId, string weaponId)
+        {
+            var profile = WeaponProfileData.BroadswordDefaults;
+            var first = new HitProposal(1, 2, profile.Id, HurtboxRegion.Torso, 6f, 1f, false);
+            var state = new CombatState(new HealthState(100)).RecordHit(first, profile);
+            var other = new HitProposal(attackerId, defenderId, weaponId, HurtboxRegion.Torso, 6f, 1.1f, false);
+
+            Assert.IsFalse(state.IsDuplicate(other, profile));
+        }
+
         [Test]
         public void ResolveHit_ParryBeatsBlockAndPreventsDamage()
         {
