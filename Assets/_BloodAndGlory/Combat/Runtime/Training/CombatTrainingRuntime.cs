@@ -109,6 +109,13 @@ namespace BloodAndGlory.Combat.Runtime.Training
             var profile = hasTestProfile ? testProfile : playerSwordProfile.ToData();
             var result = resolver.ResolveHit(new CombatState(new HealthState(100)), hit, profile, block);
             debugOverlay?.RecordEvent(result.Event, result.Event.Type == CombatEventType.SuppressedDuplicate);
+
+            if (hit.DefenderIsPlayer &&
+                (result.Event.Type == CombatEventType.Blocked || result.Event.Type == CombatEventType.Parried))
+            {
+                enemyController?.TryInterruptAttack();
+            }
+
             return result;
         }
 
