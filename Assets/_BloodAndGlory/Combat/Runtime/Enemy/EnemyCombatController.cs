@@ -108,6 +108,18 @@ namespace BloodAndGlory.Combat.Runtime.Enemy
             ApplyDeadState();
         }
 
+        // A resolved defense ends the current attack, but does not restart recovery or revive a dead enemy.
+        public bool TryInterruptAttack()
+        {
+            if (state != EnemyCombatState.AttackCommit)
+                return false;
+
+            EnterState(EnemyCombatState.Recover);
+            movementMode = "None";
+            StopAgentIfUsable();
+            return true;
+        }
+
         private void EnterState(EnemyCombatState next)
         {
             state = next;
