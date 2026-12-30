@@ -39,6 +39,8 @@ namespace BloodAndGlory.Combat.Editor
         private const string XrDeviceSimulatorName = "XR Device Simulator";
         private const string PlayerBroadswordName = "Player Broadsword";
         private const string PeasantName = "PeasantBrown_Combat";
+        private const string EnemyBroadswordName = "Enemy Broadsword";
+        private const string PeasantRightHandName = "Hand_R";
         private const string CombatDebugOverlayName = "Combat Debug Overlay";
         private const string CombatDebugTextName = "Combat Debug Text";
         private const string CombatTrainingRuntimeName = "Combat Training Runtime";
@@ -75,6 +77,32 @@ namespace BloodAndGlory.Combat.Editor
             AssetDatabase.SaveAssets();
             QueueSavedTrainingSceneAssetReferenceWire();
             AssetDatabase.Refresh();
+        }
+
+        // Update only the existing enemy prefab; no training scene rebuild or vendor asset edits.
+        [MenuItem("Blood And Glory/Combat/Equip Training Peasant Sword")]
+        public static void EquipTrainingPeasantSword()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(CombatPeasantPath) == null)
+                throw new System.IO.FileNotFoundException("Combat peasant prefab missing.", CombatPeasantPath);
+
+            var root = PrefabUtility.LoadPrefabContents(CombatPeasantPath);
+            try
+            {
+                EquipEnemyBroadsword(root);
+                PrefabUtility.SaveAsPrefabAsset(root, CombatPeasantPath, out var success);
+                if (!success)
+                    throw new System.InvalidOperationException("Could not save the equipped combat peasant.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        public static GameObject EquipEnemyBroadswordForTests(GameObject root)
+        {
+            return EquipEnemyBroadsword(root);
         }
 
         private static void EnsureFolders()
@@ -323,24 +351,71 @@ namespace BloodAndGlory.Combat.Editor
                 serializedGrab.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            var markerSet = instance.GetComponent<WeaponMarkerSet>();
-            if (markerSet == null)
-                markerSet = instance.AddComponent<WeaponMarkerSet>();
+            ConfigureBroadswordMarkers(instance);
 
             if (instance.GetComponent<WeaponSweepDriver>() == null)
                 instance.AddComponent<WeaponSweepDriver>();
 
+            AssetDatabase.DeleteAsset(CombatBroadswordPath);
+            PrefabUtility.SaveAsPrefabAsset(instance, CombatBroadswordPath);
+            Object.DestroyImmediate(instance);
+        }
+
+        private static void ConfigureBroadswordMarkers(GameObject sword)
+        {
+            var markerSet = sword.GetComponent<WeaponMarkerSet>();
+            if (markerSet == null)
+                markerSet = sword.AddComponent<WeaponMarkerSet>();
+
+            // Preserve an already-authored marker layout on repeated equipment authoring.
+            if (markerSet.Count > 0)
+                return;
+
             var markerRoot = new GameObject("Combat Markers");
-            markerRoot.transform.SetParent(instance.transform, false);
+            markerRoot.transform.SetParent(sword.transform, false);
             var guard = CreateMarker(markerRoot.transform, "Guard", new Vector3(0f, 0f, -0.25f));
             var mid = CreateMarker(markerRoot.transform, "Mid Blade", new Vector3(0f, 0f, 0.15f));
             var upper = CreateMarker(markerRoot.transform, "Upper Blade", new Vector3(0f, 0f, 0.45f));
             var tip = CreateMarker(markerRoot.transform, "Tip", new Vector3(0f, 0f, 0.75f));
             markerSet.ConfigureForTests(new[] { guard, mid, upper, tip });
+        }
 
-            AssetDatabase.DeleteAsset(CombatBroadswordPath);
-            PrefabUtility.SaveAsPrefabAsset(instance, CombatBroadswordPath);
-            Object.DestroyImmediate(instance);
+        private static GameObject EquipEnemyBroadsword(GameObject peasant, Transform previousSword = null)
+        {
+            var hand = FindChildRecursive(peasant.transform, PeasantRightHandName);
+            if (hand == null)
+                throw new System.InvalidOperationException("Combat peasant is missing its Hand_R bone.");
+
+            var existing = hand.Find(EnemyBroadswordName);
+            GameObject sword;
+            if (existing != null)
+            {
+                sword = existing.gameObject;
+            }
+            else
+            {
+                var source = AssetDatabase.LoadAssetAtPath<GameObject>(SourceBroadswordPath);
+                if (source == null)
+                    throw new System.IO.FileNotFoundException("Broadsword source prefab missing.", SourceBroadswordPath);
+
+                sword = (GameObject)PrefabUtility.InstantiatePrefab(source, hand);
+                sword.name = EnemyBroadswordName;
+                // Starting grip pose for the Synty right hand. Tune in the prefab while observing animations.
+                sword.transform.localPosition = previousSword == null
+                    ? new Vector3(0.075f, 0f, 0f) : previousSword.localPosition;
+                sword.transform.localRotation = previousSword == null
+                    ? Quaternion.identity : previousSword.localRotation;
+                sword.transform.localScale = previousSword == null
+                    ? Vector3.one : previousSword.localScale;
+            }
+
+            // This is animation-driven authoring only. Do not introduce an active
+            // physics collider, player grab component, or player attack sweep.
+            foreach (var collider in sword.GetComponentsInChildren<Collider>(includeInactive: true))
+                collider.enabled = false;
+
+            ConfigureBroadswordMarkers(sword);
+            return sword;
         }
 
         private static Transform FindChildRecursive(Transform root, string name)
@@ -407,6 +482,11 @@ namespace BloodAndGlory.Combat.Editor
             Object.DestroyImmediate(renderer);
             var hurtbox = torso.AddComponent<HurtboxAuthoring>();
             hurtbox.ConfigureForTests(combatant, BloodAndGlory.Combat.Core.HurtboxRegion.Torso);
+
+            var existingPeasant = AssetDatabase.LoadAssetAtPath<GameObject>(CombatPeasantPath);
+            var existingSword = existingPeasant == null
+                ? null : FindChildRecursive(existingPeasant.transform, EnemyBroadswordName);
+            EquipEnemyBroadsword(instance, existingSword);
 
             AssetDatabase.DeleteAsset(CombatPeasantPath);
             PrefabUtility.SaveAsPrefabAsset(instance, CombatPeasantPath);
